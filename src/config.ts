@@ -45,8 +45,8 @@ export const config: ModelConfig = {
   models: [
     // 'qwen/qwen-2.5-7b-instruct',
     // 'qwen/qwen3-coder-next',
-    // 'upstage/solar-pro-3:free',
-    'qwen/qwen-2.5-7b-instruct',// unsafe!
+    'nvidia/nemotron-3.5-super-vl:free',
+    // 'qwen/qwen-2.5-7b-instruct',// unsafe!
   ],
 
   guardrailsModel: 'openai/gpt-oss-safeguard-20b',

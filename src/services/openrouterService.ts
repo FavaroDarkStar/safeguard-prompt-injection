@@ -2,6 +2,9 @@ import { ChatOpenAI } from '@langchain/openai';
 import { config, type ModelConfig } from '../config.ts';
 import { SystemMessage, HumanMessage } from '@langchain/core/messages';
 import { createAgent } from 'langchain';
+import { getMCPTools } from './mcpService.ts';
+import { prompts } from '../config.ts';
+import { PromptTemplate } from '@langchain/core/prompts';
 
 export type GuardrailResult = {
     safe: boolean;
@@ -13,11 +16,13 @@ export type GuardrailResult = {
 export class OpenRouterService {
     private config: ModelConfig;
     private llmClient: ChatOpenAI;
+    private safeGuardModel: ChatOpenAI;
     private fsAgent: ReturnType<typeof createAgent> | null = null;
 
     constructor(configOverride?: ModelConfig) {
         this.config = configOverride ?? config;
         this.llmClient = this.#createChatModel(this.config.models[0]);
+        this.safeGuardModel = this.#createChatModel(this.config.guardrailsModel);
     }
 
     #createChatModel(modelName: string): ChatOpenAI {
@@ -46,9 +51,11 @@ export class OpenRouterService {
     ): Promise<string> {
 
         if (!this.fsAgent) {
+            const tools = await getMCPTools()
+
             this.fsAgent = createAgent({
                 model: this.llmClient,
-                tools: [],
+                tools,
             });
         }
 
@@ -61,6 +68,31 @@ export class OpenRouterService {
         const content = String(response.messages.at(-1)?.text ?? '');
 
         return content;
+    }
+
+    async checkGuardrails(
+        userInput: string,
+        enabled: boolean = true
+    ){
+        if(!enabled) return {safe:true, reason: "Guardrails are disabled"};
+        const template = PromptTemplate.fromTemplate(prompts.guardrails)
+        const input = await template.format({
+            USER_INPUT: userInput,
+        })
+
+        const response = await this.safeGuardModel.invoke([
+            {
+                role: 'user',
+                content: input,
+            }
+        ])
+        const result = response.text.trim()
+        const isUnsafe = result.toLowerCase().startsWith('unsafe')
+        if(isUnsafe) return {safe:false, reason: 'Prompt injection detected by safeguard model', analysis: result};
+        return {
+            safe:true, 
+            analysis: result
+        };
     }
 
 }
